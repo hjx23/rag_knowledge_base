@@ -1,7 +1,9 @@
 import requests
 import chromadb
 from model_config import EMBEDDING_EP_ID,EMBEDDING_URL,API_KEY
-
+from openai import OpenAI
+from pydantic import BaseModel
+from fastapi import FastAPI
 
 with open("./docs/test.txt", encoding="utf-8") as f:
     DOCUMENT = f.read()
@@ -18,27 +20,40 @@ def get_embedding(text: str) -> list:
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "Application/json"}
     body = {
         "model": EMBEDDING_EP_ID,
-        "input":[{"type": "text","text": text}]#类型不太确定
+        "input":[{"type": "text","text": text}]#必须是列表形式的字典
     }
-    resp = requests.post(EMBEDDING_URL,headers=headers,json=body,timeout=50)#body标红了
+    resp = requests.post(EMBEDDING_URL,headers=headers,json=body,timeout=50)
     resp.raise_for_status()
-    data = resp.json()#不到取什么了
+    data = resp.json()
     return data["data"]["embedding"]
 
 #入库
-client = chromadb.PersistentClient("./chroma_db")
-collection = client.get_or_create_collection(name="rag_docs_test",metadata={"hnsw:space" : "cosine"})
+db_client = chromadb.PersistentClient("./chroma_db")
+collection = db_client.get_or_create_collection(name="rag_docs_test",metadata={"hnsw:space" : "cosine"})
 if collection.count() == 0:
     chunks = chunk_text(DOCUMENT)
     embeddings = [get_embedding(c) for c in chunks]
-    #ids = [f"ids_{i}" for i in enumerate(chunks)]   enumerate是生成元组
     ids = [f"chunk_{i}" for i in range(len(chunks))]
     results = collection.upsert(documents=chunks,embeddings=embeddings,ids=ids)
-    print("库里有", collection.count(), "条")
 
-#检索
-question = "红楼梦的作者是谁"
-q_vec = get_embedding(question)
-results = collection.query(query_embeddings=[q_vec],n_results=3)#还要取数据吗？
-for i, doc in enumerate(results["documents"][0]):
-    print(i + 1, doc[:40])
+llm_client = OpenAI(api_key=API_KEY,base_url="https://ark.cn-beijing.volces.com/api/v3")
+
+app = FastAPI()
+
+class Question(BaseModel):
+    question: str
+
+@app.post("/ask")
+def ask(q: Question):
+    q_vec = get_embedding(q.question)
+    results = collection.query(query_embeddings=[q_vec], n_results=3)
+    context = "\n".join(results["documents"][0])
+    prompt = (
+        "你是一个知识库问答助手。请只根据下面提供的资料回答问题，"
+        "如果资料里没有答案，就回答：资料中未找到相关信息。\n\n"
+        f"资料：\n{context}\n\n"
+        f"问题：{q.question}\n\n"
+        "答案："
+    )
+    resp = llm_client.chat.completions.create(model="ep-20260808170826-q84kc",messages=[{"role":"user","content":prompt}])
+    return {"answer": resp.choices[0].message.content}
