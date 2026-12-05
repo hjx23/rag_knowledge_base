@@ -1,9 +1,10 @@
 import requests
 import chromadb
-from model_config import EMBEDDING_EP_ID,EMBEDDING_URL,API_KEY
+from model_config import EMBEDDING_EP_ID,EMBEDDING_URL,API_KEY,MODEL_EP_ID
 from openai import OpenAI
 from pydantic import BaseModel
 from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
 
 with open("./docs/test.txt", encoding="utf-8") as f:
     DOCUMENT = f.read()
@@ -55,5 +56,15 @@ def ask(q: Question):
         f"问题：{q.question}\n\n"
         "答案："
     )
-    resp = llm_client.chat.completions.create(model="ep-20260808170826-q84kc",messages=[{"role":"user","content":prompt}])
-    return {"answer": resp.choices[0].message.content}
+
+    def generate():
+        stream = llm_client.chat.completions.create(
+            model=MODEL_EP_ID,
+            messages=[{"role": "user", "content": prompt}],
+            stream=True,
+        )
+        for chunk in stream:
+            if chunk.choices and chunk.choices[0].delta.content:
+                yield chunk.choices[0].delta.content
+
+    return StreamingResponse(generate(), media_type="text/plain; charset=utf-8")
