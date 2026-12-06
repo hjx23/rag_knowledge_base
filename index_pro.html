@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>企业 SOP 与合规文档智能助手</title>
+    <style>
+        :root {
+            --bg: #f4f6f9;
+            --card: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+            --user-bg: #2563eb;
+            --user-text: #ffffff;
+            --bot-bg: #f8fafc;
+            --danger: #dc2626;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            background: var(--card);
+            border-bottom: 1px solid var(--border);
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-shrink: 0;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .brand-badge {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #2563eb, #0ea5e9);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 15px;
+        }
+        .brand h1 { font-size: 16px; font-weight: 600; }
+        .brand p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+        .header-actions button {
+            background: transparent;
+            border: 1px solid var(--border);
+            color: var(--muted);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all .15s;
+        }
+        .header-actions button:hover {
+            border-color: var(--text);
+            color: var(--text);
+        }
+        main {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            max-width: 860px;
+            width: 100%;
+            margin: 0 auto;
+        }
+        .welcome-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 14px;
+            padding: 18px 20px;
+        }
+        .welcome-card h2 { font-size: 15px; margin-bottom: 6px; }
+        .welcome-card p { font-size: 13px; color: var(--muted); line-height: 1.6; }
+        .sample-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .sample-btn {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all .15s;
+        }
+        .sample-btn:hover {
+            background: #dbeafe;
+        }
+        .msg-row {
+            display: flex;
+            flex-direction: column;
+            max-width: 85%;
+        }
+        .msg-row.user { align-self: flex-end; align-items: flex-end; }
+        .msg-row.bot { align-self: flex-start; align-items: flex-start; }
+        .bubble {
+            padding: 12px 15px;
+            border-radius: 14px;
+            font-size: 14px;
+            line-height: 1.7;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .msg-row.user .bubble {
+            background: var(--user-bg);
+            color: var(--user-text);
+            border-bottom-right-radius: 4px;
+        }
+        .msg-row.bot .bubble {
+            background: var(--card);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-bottom-left-radius: 4px;
+        }
+        .msg-row.bot .bubble.error {
+            border-color: #fecaca;
+            background: #fef2f2;
+            color: var(--danger);
+        }
+        .meta {
+            font-size: 11px;
+            color: var(--muted);
+            margin-top: 4px;
+            padding: 0 4px;
+        }
+        .cursor {
+            display: inline-block;
+            width: 7px;
+            height: 15px;
+            background: var(--primary);
+            vertical-align: middle;
+            margin-left: 3px;
+            animation: blink 1s infinite;
+        }
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0; }
+        }
+        footer {
+            background: var(--card);
+            border-top: 1px solid var(--border);
+            padding: 12px 16px;
+            flex-shrink: 0;
+        }
+        .input-wrap {
+            max-width: 860px;
+            margin: 0 auto;
+            display: flex;
+            gap: 10px;
+            align-items: flex-end;
+        }
+        textarea {
+            flex: 1;
+            resize: none;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 10px 14px;
+            font-size: 14px;
+            line-height: 1.5;
+            font-family: inherit;
+            max-height: 120px;
+            outline: none;
+            transition: border-color .15s;
+        }
+        textarea:focus { border-color: var(--primary); }
+        .send-btn {
+            background: var(--primary);
+            color: #fff;
+            border: none;
+            border-radius: 12px;
+            padding: 10px 18px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            height: 42px;
+            transition: background .15s;
+            flex-shrink: 0;
+        }
+        .send-btn:hover { background: var(--primary-hover); }
+        .send-btn.stop { background: var(--danger); }
+        .send-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .footer-tip {
+            max-width: 860px;
+            margin: 6px auto 0;
+            font-size: 11px;
+            color: var(--muted);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="brand">
+            <div class="brand-badge">AI</div>
+            <div>
+                <h1>企业 SOP 与合规文档智能助手</h1>
+                <p>基于 RAG 向量检索 + FastAPI 流式输出 · 严格依据知识库作答</p>
+            </div>
+        </div>
+        <div class="header-actions">
+            <button id="clearBtn" type="button">清空对话</button>
+        </div>
+    </header>
+
+    <main id="chatBox">
+        <div class="welcome-card">
+            <h2>👋 欢迎体验 RAG 知识库流式问答</h2>
+            <p>系统会先将您的问题向量化，从 Chroma 向量库中检索最相关的文档片段，再结合防幻觉提示词流式生成答案。若知识库中无相关内容，系统将如实拒答。</p>
+            <div class="sample-list">
+                <button class="sample-btn" type="button">红楼梦是谁写的？</button>
+                <button class="sample-btn" type="button">普通员工出差去郑州，住宿费每晚报销上限是多少？</button>
+                <button class="sample-btn" type="button">法定年假和司龄福利年假跨年清零规则一样吗？</button>
+                <button class="sample-btn" type="button">公司年终奖一般发几个月工资？（防幻觉测试）</button>
+            </div>
+        </div>
+    </main>
+
+    <footer>
+        <div class="input-wrap">
+            <textarea id="question" rows="1" placeholder="请输入问题，按 Enter 发送，Shift+Enter 换行..."></textarea>
+            <button id="askBtn" class="send-btn" type="button">发送</button>
+        </div>
+        <div class="footer-tip">架构：FastAPI StreamingResponse · Chroma 余弦检索 · OpenAI SDK 流式对接</div>
+    </footer>
+
+    <script>
+        var chatBox = document.getElementById("chatBox");
+        var inputBox = document.getElementById("question");
+        var askBtn = document.getElementById("askBtn");
+        var clearBtn = document.getElementById("clearBtn");
+        var currentController = null;
+
+        function scrollToBottom() {
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function appendMessage(role, initialText) {
+            var row = document.createElement("div");
+            row.className = "msg-row " + role;
+
+            var bubble = document.createElement("div");
+            bubble.className = "bubble";
+            bubble.innerText = initialText || "";
+
+            var meta = document.createElement("div");
+            meta.className = "meta";
+
+            row.appendChild(bubble);
+            row.appendChild(meta);
+            chatBox.appendChild(row);
+            scrollToBottom();
+            return { bubble: bubble, meta: meta };
+        }
+
+        function setGeneratingState(isGenerating) {
+            if (isGenerating) {
+                askBtn.innerText = "停止";
+                askBtn.classList.add("stop");
+            } else {
+                askBtn.innerText = "发送";
+                askBtn.classList.remove("stop");
+                currentController = null;
+            }
+        }
+
+        async function sendQuestion(customText) {
+            if (currentController) {
+                currentController.abort();
+                return;
+            }
+
+            var q = (customText !== undefined ? customText : inputBox.value).trim();
+            if (!q) return;
+
+            inputBox.value = "";
+            appendMessage("user", q);
+
+            var botMsg = appendMessage("bot", "");
+            var textNode = document.createTextNode("");
+            var cursor = document.createElement("span");
+            cursor.className = "cursor";
+            botMsg.bubble.appendChild(textNode);
+            botMsg.bubble.appendChild(cursor);
+            botMsg.meta.innerText = "正在检索知识库并生成回答...";
+
+            currentController = new AbortController();
+            setGeneratingState(true);
+
+            var startTime = performance.now();
+            var firstTokenTime = null;
+
+            try {
+                var resp = await fetch("/ask", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ question: q }),
+                    signal: currentController.signal
+                });
+
+                if (!resp.ok) {
+                    throw new Error("服务端返回状态码 " + resp.status);
+                }
+
+                var reader = resp.body.getReader();
+                var decoder = new TextDecoder("utf-8");
+
+                while (true) {
+                    var result = await reader.read();
+                    if (result.done) break;
+
+                    var chunkText = decoder.decode(result.value, { stream: true });
+                    if (chunkText && firstTokenTime === null) {
+                        firstTokenTime = ((performance.now() - startTime) / 1000).toFixed(2);
+                    }
+                    textNode.nodeValue += chunkText;
+                    scrollToBottom();
+                }
+
+                var totalTime = ((performance.now() - startTime) / 1000).toFixed(2);
+                botMsg.meta.innerText = "首字延迟 " + (firstTokenTime || totalTime) + "s · 总耗时 " + totalTime + "s";
+            } catch (err) {
+                if (err.name === "AbortError") {
+                    botMsg.meta.innerText = "已手动停止生成";
+                } else {
+                    botMsg.bubble.classList.add("error");
+                    textNode.nodeValue = "请求失败：" + err.message + "（请检查后端服务是否已启动）";
+                    botMsg.meta.innerText = "连接异常";
+                }
+            } finally {
+                if (cursor.parentNode) cursor.parentNode.removeChild(cursor);
+                setGeneratingState(false);
+                scrollToBottom();
+            }
+        }
+
+        askBtn.onclick = function () { sendQuestion(); };
+
+        inputBox.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendQuestion();
+            }
+        });
+
+        clearBtn.onclick = function () {
+            if (currentController) currentController.abort();
+            var rows = chatBox.querySelectorAll(".msg-row");
+            rows.forEach(function (r) { r.remove(); });
+        };
+
+        var sampleBtns = document.querySelectorAll(".sample-btn");
+        sampleBtns.forEach(function (b) {
+            b.onclick = function () { sendQuestion(b.innerText); };
+        });
+    </script>
+</body>
+</html>

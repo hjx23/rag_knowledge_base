@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>知识库流式问答</title>
+</head>
+<body>
+    <input placeholder="请输入问题" id="question">
+    <button id="askBtn">提问</button>
+    <div id="answer">答案放这</div>
+
+    <script>
+        var inputBox = document.getElementById("question");
+        var btn = document.getElementById("askBtn");
+        var answerBox = document.getElementById("answer");
+        btn.onclick = async function () {
+            var q = inputBox.value;          
+            answerBox.innerText = "";        
+
+            var resp = await fetch("/ask", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ question: q })
+            });
+
+
+            var reader = resp.body.getReader();
+            var decoder = new TextDecoder("utf-8");
+
+            while (true) {
+                var result = await reader.read();   
+                if (result.done) {
+                    break;                         
+                }
+                
+                answerBox.innerText += decoder.decode(result.value, { stream: true });
+            }
+        };
+    </script>
+</body>
+</html>

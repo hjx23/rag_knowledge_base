@@ -4,7 +4,7 @@ from model_config import EMBEDDING_EP_ID,EMBEDDING_URL,API_KEY,MODEL_EP_ID
 from openai import OpenAI
 from pydantic import BaseModel
 from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
+from fastapi.responses import StreamingResponse, FileResponse
 
 with open("./docs/test.txt", encoding="utf-8") as f:
     DOCUMENT = f.read()
@@ -21,7 +21,7 @@ def get_embedding(text: str) -> list:
     headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "Application/json"}
     body = {
         "model": EMBEDDING_EP_ID,
-        "input":[{"type": "text","text": text}]#必须是列表形式的字典
+        "input":[{"type": "text","text": text}]
     }
     resp = requests.post(EMBEDDING_URL,headers=headers,json=body,timeout=50)
     resp.raise_for_status()
@@ -40,6 +40,10 @@ if collection.count() == 0:
 llm_client = OpenAI(api_key=API_KEY,base_url="https://ark.cn-beijing.volces.com/api/v3")
 
 app = FastAPI()
+
+@app.get("/")
+def index():
+    return FileResponse("./index_stream.html")
 
 class Question(BaseModel):
     question: str
