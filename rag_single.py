@@ -43,7 +43,7 @@ app = FastAPI()
 
 @app.get("/")
 def index():
-    return FileResponse("./index_stream.html")
+    return FileResponse("./index_pro.html")
 
 class Question(BaseModel):
     question: str
