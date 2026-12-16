@@ -1,15 +1,31 @@
-# RAG 知识库问答
+# 企业 SOP 与合规文档智能助手（RAG 知识库问答）
 
-基于本地 txt 知识库的 RAG（检索增强生成）问答系统：把文档切分成块 → 向量化 → 存入 Chroma 向量库，提问时检索最相关的片段，交给大模型生成答案。
+> **公网在线演示**：http://123.56.175.77:8000 （阿里云 Ubuntu 24.04 · FastAPI 流式吐字 · 手机 4G 可直接体验）
 
-这是「AI 应用工程师」学习路线的第 4 个项目，验证 RAG 完整六步链路（Load → Transform → Embed → Store → Retrieve → Generate），并用 **LangChain 重写了手写版**，对比「框架帮你省了什么、又藏了什么坑」。
+基于本地私有企业规章/SOP 文档库的端到端 RAG（检索增强生成）问答系统：多文档切分与出处标注 → 向量化存入 Chroma → 语义检索 Top-K → Context Engineering 防幻觉提示词 → FastAPI 流式推送与原文引用溯源。
 
-## 功能
+这是「AI 应用开发」核心旗舰项目，完整验证了 RAG 六步链路（Load → Transform → Embed → Store → Retrieve → Generate），并保留 **原生手写版（`rag_single.py` / `main.py`）+ LangChain 版（`lc_rag.py`）双实现**，清晰对比「框架帮你省了什么、又藏了什么坑」。
 
-- **手写版 + LangChain 版双实现**：先用纯 Python + chromadb 从零实现 RAG，再用 LangChain 重写一遍，看清框架的边界
-- **自定义 Embedding 适配器**：豆包 embedding 走多模态路径，现成的 `OpenAIEmbeddings` 接不上，自己继承 `Embeddings` 基类包了一层
-- **去重保护**：向量库为空才入库，避免重复运行反复追加
-- **网页问答 + 命令行问答**两个入口
+## 核心功能
+
+- **多文档企业 SOP 知识库 + 引用溯源**：批量加载 `eval_data/sop_docs/` 下多份规章制度（考勤休假 / 差旅报销 / 信息安全），入库时通过 Chroma `metadatas` 绑定每块原文的文件来源，流式回答末尾自动附上 `📌 参考来源` 摘要，解决企业场景“AI 回答不可核验”的痛点
+- **端到端流式输出（Streaming）**：基于 FastAPI `StreamingResponse` + Python 生成器 `yield` 对接豆包流式 API（处理 `choices` 判空与推理模型 `delta.content` 过滤）；前端通过 `ReadableStream (getReader)` + `TextDecoder` 实现打字机式分段吐字与首字延迟（TTFT）监控
+- **手写版 + LangChain 版双实现**：先用纯 Python + `chromadb` 从零实现，再用 LangChain 重写对比框架边界
+- **自定义 Embedding 适配器**：豆包多模态 embedding 接口与 `OpenAIEmbeddings` 不兼容，继承 `Embeddings` 基类封装 `DoubaoEmbeddings`
+- **防重复入库与防幻觉约束**：向量库 `count() == 0` 才建索引，Prompt 强约束越界问题如实拒答
+- **30 题离线评测集就绪**：`eval_data/eval_dataset_30.json` 覆盖直接事实、易混淆条款、跨条款推理及防幻觉陷阱题（供下一阶段 `ragas` 评测调优）
+
+## Context Engineering（上下文工程）设计取舍
+
+本项目显性控制“给模型什么信息、给多少、故意不给什么”：
+
+| 决策项 | 当前参数 / 策略 | 工程取舍理由 |
+| --- | --- | --- |
+| **切片粒度 (`chunk_size`)** | 从早期短文本 `70` 调优至 **`220`** | 企业 SOP 单条条款通常 150–250 字；过小会把条款切碎丢语义，过大（如 2000）会混入无关条款稀释向量语义、降低回答准确度 |
+| **重叠窗口 (`overlap`)** | **`40`**（非 `0`） | 防止切分边界把关键条款拦腰截断丢失语义；同时避免重叠过大造成召回重复、挤占 `top-k` 名额 |
+| **召回数量 (`top-k`)** | **`3`** | 取 `1` 容易遗漏跨条款推理所需信息；取 `10` 会引入过多无关噪声、增加延迟与 token 消耗；`3` 在召回完整度与信噪比间取得平衡 |
+| **上下文内容取舍** | 仅放「角色与拒答约束 + Top-3 原文 + 问题」 | **故意不塞入全量文档**（避免 token 成本飙升、首字延迟变长与注意力稀释）；明确要求资料外问题回复“资料中未找到相关信息” |
+| **引用溯源 (`metadatas`)** | 入库绑定 `{"source": filename}` | 回答后附带来源文件名与原文预览，支持业务人员快速回溯制度原文核对 |
 
 ## 技术栈
 
@@ -27,7 +43,11 @@
 | `mini2.py` | 手写余弦相似度（`cosine`，理解向量检索底层） | 学习练习 |
 | `mini3.py` | Chroma 存取检索演示（建库、`upsert`、`query`） | 学习练习 |
 | `mini4.py` | 切分（`chunk_text`）+ 生成答案（`get_answer`） | 工具函数，被复用 |
-| `main.py` | **手写版成品**：FastAPI 网页问答（`uvicorn main:app` 启动） | 成品入口 |
+| `rag_single.py` | **流式旗舰版成品**：多份企业 SOP 入库 + `metadatas` 引用溯源 + FastAPI `StreamingResponse` 流式问答（`uvicorn rag_single:app`） | 线上主入口 |
+| `index_pro.html` | 企业级流式前端页（气泡对话、一键示例问题、TTFT 首字延迟统计、停止生成） | 线上前端 |
+| `index_stream.html` | 极简流式前端页（学习 `fetch POST` + `getReader` + `TextDecoder` 原理用） | 学习对照 |
+| `eval_data/` | 3 份脱敏通用企业 SOP 文档 + 30 题评测集（JSON / Markdown） | 数据与评测 |
+| `main.py` | **早期手写版**：同步 GET 网页问答（`uvicorn main:app` 启动） | 历史对照 |
 | `lc_rag.py` | **LangChain 版成品**：框架重写 RAG（`python lc_rag.py` 启动） | 成品入口 |
 | `model_config.py` | API 配置（含密钥，不提交，已被 .gitignore 忽略） | 配置 |
 | `model_config.example.py` | 配置模板（占位符，可提交） | 配置模板 |
@@ -73,13 +93,13 @@ EMBEDDING_EP_ID = "embedding模型名"  # 向量模型名
 
 ### 4. 运行（两个入口任选）
 
-**手写版（网页问答）：**
+**流式旗舰版（线上主入口）：**
 
 ```bash
-uvicorn main:app --reload
+uvicorn rag_single:app --host 0.0.0.0 --port 8000
 ```
 
-浏览器打开：`http://127.0.0.1:8000/ask?question=红楼梦是谁写的`
+浏览器打开：`http://127.0.0.1:8000`（内置 4 个企业 SOP 示例问题与防幻觉测试按钮）
 
 **LangChain 版（命令行问答）：**
 
