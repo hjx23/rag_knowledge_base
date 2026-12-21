@@ -73,6 +73,9 @@ app = FastAPI()
 @app.get("/")
 def index():
     return FileResponse("./index_pro.html")
+@app.get("/quiz")
+def quiz():
+    return FileResponse("./quiz.html")
 
 class Question(BaseModel):
     question: str
