@@ -7,9 +7,6 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse, FileResponse
 import os
 
-# with open("./docs/test.txt", encoding="utf-8") as f:
-#     DOCUMENT = f.read()
-
 def chunk_text(text: str, size: int = 220, overlap: int = 40) -> list:
     chunks= []
     start = 0
@@ -29,14 +26,6 @@ def get_embedding(text: str) -> list:
     data = resp.json()
     return data["data"]["embedding"]
 
-#入库
-# db_client = chromadb.PersistentClient("./chroma_db")
-# collection = db_client.get_or_create_collection(name="rag_docs_test",metadata={"hnsw:space" : "cosine"})
-# if collection.count() == 0:
-#     chunks = chunk_text(DOCUMENT)
-#     embeddings = [get_embedding(c) for c in chunks]
-#     ids = [f"chunk_{i}" for i in range(len(chunks))]
-#     results = collection.upsert(documents=chunks,embeddings=embeddings,ids=ids)
 db_client = chromadb.PersistentClient("./chroma_db")
 collection = db_client.get_or_create_collection(name="rag_sop_docs", metadata={"hnsw:space": "cosine"})
 
@@ -80,30 +69,6 @@ def quiz():
 class Question(BaseModel):
     question: str
 
-# @app.post("/ask")
-# def ask(q: Question):
-#     q_vec = get_embedding(q.question)
-#     results = collection.query(query_embeddings=[q_vec], n_results=3)
-#     context = "\n".join(results["documents"][0])
-#     prompt = (
-#         "你是一个知识库问答助手。请只根据下面提供的资料回答问题，"
-#         "如果资料里没有答案，就回答：资料中未找到相关信息。\n\n"
-#         f"资料：\n{context}\n\n"
-#         f"问题：{q.question}\n\n"
-#         "答案："
-#     )
-
-#     def generate():
-#         stream = llm_client.chat.completions.create(
-#             model=MODEL_EP_ID,
-#             messages=[{"role": "user", "content": prompt}],
-#             stream=True,
-#         )
-#         for chunk in stream:
-#             if chunk.choices and chunk.choices[0].delta.content:
-#                 yield chunk.choices[0].delta.content
-
-#     return StreamingResponse(generate(), media_type="text/plain; charset=utf-8")
 @app.post("/ask")
 def ask(q: Question):
     q_vec = get_embedding(q.question)                                    # [旧]
