@@ -11,18 +11,34 @@ def run_rag(question: str):
     )
     docs = results["documents"][0] #拿到的列表
     context = "\n".join(docs)
-    prompt = (                                                           # [旧]
-        "你是一个企业制度与合规知识库问答助手。请只根据下面提供的资料回答问题，"
-        "如果资料里没有答案，就回答：资料中未找到相关信息。\n\n"
-        f"资料：\n{context}\n\n"
-        f"问题：{question}\n\n"
-        "答案："
+    # prompt = (                                                           # [旧]
+    #     "你是一个企业制度与合规知识库问答助手。请只根据下面提供的资料回答问题，"
+    #     "如果资料里没有答案，就回答：资料中未找到相关信息。\n\n"
+    #     f"资料：\n{context}\n\n"
+    #     f"问题：{question}\n\n"
+    #     "答案："
+    # )
+    # resp = llm_client.chat.completions.create(
+    #     model=MODEL_EP_ID,
+    #     messages=[{"role":"user","content":prompt}],
+    #     temperature=0.1,
+    # )
+    system_prompt = (
+        "你是严谨的企业制度与合规问答助手。请严格遵守以下规则：\n"
+        "1. 只能根据提供的资料回答，资料中未提及则回复：资料中未找到相关信息。\n"
+        "2. 回答必须完整覆盖原文中的数字、时限、限定条件及违规/超额处理后果，不得遗漏。\n"
+        "3.涉及天数、金额计算或跨条款判断时，必须先列出命中的原文条款与分步计算公式，再给出最终结论。 "
+    )
+    user_prompt = (
+        f"\n资料：{context}\n"
+        f"问题：{question}\n"
     )
     resp = llm_client.chat.completions.create(
         model=MODEL_EP_ID,
-        messages=[{"role":"user","content":prompt}],
+        messages=[{"role": "system", "content": system_prompt},{"role": "user", "content": user_prompt}],
         temperature=0.1,
     )
+
     answer = resp.choices[0].message.content
     return docs, answer
 
@@ -72,4 +88,5 @@ if __name__ == "__main__":
         except Exception as e:
             results.append(build_error_record(item, e))
 
-    save_and_print_report(results, "./eval_data/baseline_report_v1.json")
+    #save_and_print_report(results, "./eval_data/baseline_report_v1.json")
+    save_and_print_report(results, "./eval_data/baseline_report_v2.json")
