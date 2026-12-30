@@ -16,7 +16,7 @@ def chunk_text(text: str, size: int = 220, overlap: int = 40) -> list:
     return chunks
 
 def get_embedding(text: str) -> list:
-    headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "Application/json"}
+    headers = {"Authorization": f"Bearer {API_KEY}", "Content-Type": "application/json"}
     body = {
         "model": EMBEDDING_EP_ID,
         "input":[{"type": "text","text": text}]
