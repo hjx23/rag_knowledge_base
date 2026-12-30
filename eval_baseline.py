@@ -3,31 +3,64 @@ import re
 from rag_single import collection, get_embedding, llm_client, MODEL_EP_ID
 from eval_utils import build_record, build_error_record, save_and_print_report
 
-def run_rag(question: str):
+# 1. 启动时先把数据库里所有片段的“门牌号”和“原文”读出来
+all_data = collection.get()
+all_ids = all_data["ids"]
+id_to_doc = dict(zip(all_ids, all_data["documents"]))
+
+
+def hybrid_search(question: str, top_k: int = 4) -> list:
+    # 路 1：向量检索，拿前 8 名门牌号
     q_vec = get_embedding(question)
-    results = collection.query(
-        query_embeddings=[q_vec],
-        n_results=3,
-    )
-    docs = results["documents"][0] #拿到的列表
+    vec_ids = collection.query(query_embeddings=[q_vec], n_results=8)["ids"][0]
+
+    # 路 2：最直白的关键词打分（把问题每 2 个字切一截，看在原文里出现几次）
+    q_lower = question.lower()
+    kw_pairs = []
+    for cid in all_ids:
+        doc_lower = id_to_doc[cid].lower()
+        hit = 0
+        for i in range(len(q_lower) - 1):
+            word = q_lower[i : i + 2]
+            if word in doc_lower:
+                hit = hit + 1
+        kw_pairs.append((hit, cid))
+
+    # 按命中次数从高到低排，取出前 8 名门牌号
+    kw_pairs.sort(reverse=True)
+    kw_ids = []
+    for hit, cid in kw_pairs[:8]:
+        kw_ids.append(cid)
+
+    # 融合：RRF 计分本（你刚填好的核心 2 步）
+    scores = {}
+    for rank, cid in enumerate(vec_ids, start=1):
+        scores[cid] = 1 / (60 + rank)
+
+    for rank, cid in enumerate(kw_ids, start=1):
+        scores[cid] = scores.get(cid, 0) + 1 / (60 + rank)
+
+    # 按 RRF 总分从高到低排，取出前 top_k 名门牌号对应的原文
+    rrf_pairs = []
+    for cid, score in scores.items():
+        rrf_pairs.append((score, cid))
+    rrf_pairs.sort(reverse=True)
+
+    docs = []
+    for score, cid in rrf_pairs[:top_k]:
+        docs.append(id_to_doc[cid])
+    return docs
+
+
+def run_rag(question: str):
+    docs = hybrid_search(question, top_k=4)
     context = "\n".join(docs)
-    # prompt = (                                                           # [旧]
-    #     "你是一个企业制度与合规知识库问答助手。请只根据下面提供的资料回答问题，"
-    #     "如果资料里没有答案，就回答：资料中未找到相关信息。\n\n"
-    #     f"资料：\n{context}\n\n"
-    #     f"问题：{question}\n\n"
-    #     "答案："
-    # )
-    # resp = llm_client.chat.completions.create(
-    #     model=MODEL_EP_ID,
-    #     messages=[{"role":"user","content":prompt}],
-    #     temperature=0.1,
-    # )
     system_prompt = (
         "你是严谨的企业制度与合规问答助手。请严格遵守以下规则：\n"
         "1. 只能根据提供的资料回答，资料中未提及则回复：资料中未找到相关信息。\n"
         "2. 回答必须完整覆盖原文中的数字、时限、限定条件及违规/超额处理后果，不得遗漏。\n"
-        "3.涉及天数、金额计算或跨条款判断时，必须先列出命中的原文条款与分步计算公式，再给出最终结论。 "
+        "3. 涉及天数、金额计算或跨条款判断时，必须先列出命中的原文条款与分步计算公式，再给出最终结论。\n"
+        "4. 若原文已给出弹性/顺延等推算依据，请按实质规则给出明确结论，不要因字面示例过度拒答。"
     )
     user_prompt = (
         f"\n资料：{context}\n"
@@ -88,5 +121,6 @@ if __name__ == "__main__":
         except Exception as e:
             results.append(build_error_record(item, e))
 
-    #save_and_print_report(results, "./eval_data/baseline_report_v1.json")
-    save_and_print_report(results, "./eval_data/baseline_report_v2.json")
+    # save_and_print_report(results, "./eval_data/baseline_report_v1.json")
+    # save_and_print_report(results, "./eval_data/baseline_report_v2.json")
+    save_and_print_report(results, "./eval_data/baseline_report_v3_hybrid.json")
