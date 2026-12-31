@@ -55,6 +55,55 @@ if collection.count() == 0:
     )
     print(f"[建索引] 已入库 {len(all_chunks)} 个 SOP 片段")
 
+# 启动时把全库“门牌号 -> 原文 / 来源标签”读入内存，供混合检索使用
+all_data = collection.get()
+all_ids = all_data["ids"]
+id_to_doc = dict(zip(all_ids, all_data["documents"]))
+id_to_meta = dict(zip(all_ids, all_data["metadatas"]))
+
+
+def hybrid_search(question: str, top_k: int = 4):
+    # 路 1：向量检索，拿前 8 名门牌号
+    q_vec = get_embedding(question)
+    vec_ids = collection.query(query_embeddings=[q_vec], n_results=8)["ids"][0]
+
+    # 路 2：关键词检索（把问题每 2 个字切一截，看在每段原文里出现几次）
+    q_lower = question.lower()
+    kw_pairs = []
+    for cid in all_ids:
+        doc_lower = id_to_doc[cid].lower()
+        hit = 0
+        for i in range(len(q_lower) - 1):
+            word = q_lower[i : i + 2]
+            if word in doc_lower:
+                hit = hit + 1
+        kw_pairs.append((hit, cid))
+
+    kw_pairs.sort(reverse=True)
+    kw_ids = []
+    for hit, cid in kw_pairs[:8]:
+        kw_ids.append(cid)
+
+    # RRF 倒数排名融合（k = 60）
+    scores = {}
+    for rank, cid in enumerate(vec_ids, start=1):
+        scores[cid] = 1 / (60 + rank)
+    for rank, cid in enumerate(kw_ids, start=1):
+        scores[cid] = scores.get(cid, 0) + 1 / (60 + rank)
+
+    rrf_pairs = []
+    for cid, score in scores.items():
+        rrf_pairs.append((score, cid))
+    rrf_pairs.sort(reverse=True)
+
+    docs = []
+    metas = []
+    for score, cid in rrf_pairs[:top_k]:
+        docs.append(id_to_doc[cid])
+        metas.append(id_to_meta[cid])
+    return docs, metas
+
+
 llm_client = OpenAI(api_key=API_KEY,base_url="https://ark.cn-beijing.volces.com/api/v3")
 
 app = FastAPI()
@@ -71,33 +120,35 @@ class Question(BaseModel):
 
 @app.post("/ask")
 def ask(q: Question):
-    q_vec = get_embedding(q.question)                                    # [旧]
-    results = collection.query(query_embeddings=[q_vec], n_results=3)    # [旧]
-    docs = results["documents"][0]                                       # [旧] 命中的 3 段原文
-    metas = results["metadatas"][0]                                      # [新] 对应的 3 个出处字典
-    context = "\n".join(docs)                                            # [旧]
-    prompt = (                                                           # [旧]
-        "你是一个企业制度与合规知识库问答助手。请只根据下面提供的资料回答问题，"
-        "如果资料里没有答案，就回答：资料中未找到相关信息。\n\n"
-        f"资料：\n{context}\n\n"
-        f"问题：{q.question}\n\n"
-        "答案："
+    docs, metas = hybrid_search(q.question, top_k=4)
+    context = "\n".join(docs)
+    system_prompt = (
+        "你是严谨的企业制度与合规问答助手。请严格遵守以下规则：\n"
+        "1. 只能根据提供的资料回答，资料中未提及则回复：资料中未找到相关信息。\n"
+        "2. 回答必须完整覆盖原文中的数字、时限、限定条件及违规/超额处理后果，不得遗漏。\n"
+        "3. 涉及天数、金额计算或跨条款判断时，必须先列出命中的原文条款与分步计算公式，再给出最终结论。\n"
+        "4. 若原文已给出弹性/顺延等推算依据，请按实质规则给出明确结论，不要因字面示例过度拒答。"
     )
+    user_prompt = f"资料：\n{context}\n\n问题：{q.question}"
 
     def generate():
-        stream = llm_client.chat.completions.create(                     # [旧]
+        stream = llm_client.chat.completions.create(
             model=MODEL_EP_ID,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.1,
             stream=True,
         )
-        for chunk in stream:                                             # [旧]
+        for chunk in stream:
             if chunk.choices and chunk.choices[0].delta.content:
                 yield chunk.choices[0].delta.content
 
-        # [新] 豆包吐完答案后，紧接着把命中的 3 条原文出处也吐给前端
+        # 豆包吐完答案后，紧接着把命中的参考来源也吐给前端
         yield "\n\n---\n📌 参考来源：\n"
         for i, (doc, meta) in enumerate(zip(docs, metas), start=1):
-            snippet = doc.replace("\n", " ")[:60]                        # 去掉换行，取前 60 字预览
+            snippet = doc.replace("\n", " ")[:60]
             yield f"{i}. 【{meta['source']}】{snippet}...\n"
 
     return StreamingResponse(generate(), media_type="text/plain; charset=utf-8")
